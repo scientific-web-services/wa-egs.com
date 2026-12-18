@@ -22,11 +22,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Single deploy job since we're just deploying
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # The site is built and deployed in separate jobs. When deploy-pages ran right after upload-pages-artifact in the
+  # same job, it sometimes looked up the artifact before GitHub listed it and failed with 'No artifacts named
+  # "github-pages" were found' (https://github.com/actions/deploy-pages/issues/451). Starting a second job adds
+  # a few seconds, which is usually enough for the listing to catch up. If the deploy fails anyway, use "Re-run
+  # failed jobs": it re-runs only deploy, which reuses the artifact already uploaded (kept for one day).
+  # "Re-run all jobs" uploads a second artifact with the same name, and the deploy then fails with 'Multiple
+  # artifacts named "github-pages"'.
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -34,10 +37,18 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           # Upload entire repository
           path: '.'
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
